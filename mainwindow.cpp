@@ -13,6 +13,8 @@
 #include <QPainter>
 #include <QTabWidget>
 #include <QSlider>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QJsonDocument>
@@ -90,7 +92,8 @@ void MainWindow::inicializarUI() {
     layoutPrincipal->addWidget(contenedorImagenes, 3);
 
     // --- LADO DERECHO: Columna de Controles ---
-    QVBoxLayout *layoutDerecho = new QVBoxLayout();
+    QWidget *panelDerecho = new QWidget(this);
+    QVBoxLayout *layoutDerecho = new QVBoxLayout(panelDerecho);
 
     // 1. Botón de carga e Información
     QPushButton *btnCargar = new QPushButton("Cargar Imagen", this);
@@ -206,6 +209,7 @@ void MainWindow::inicializarUI() {
     QGridLayout *layDivision = new QGridLayout(pagDivision);
     agregarParametro(layDivision, "Ángulo división", spinAngulo);
     agregarParametro(layDivision, "Zona muerta", spinZonaMuerta);
+    layDivision->setVerticalSpacing(10);
     layDivision->setRowStretch(layDivision->rowCount(), 1);
     pestanas->addTab(pagDivision, "División");
 
@@ -218,6 +222,7 @@ void MainWindow::inicializarUI() {
     agregarParametro(layDeteccion, "Saturación azul", spinSatAzul);
     agregarParametro(layDeteccion, "% azul", spinFraccionAzul);
     agregarParametro(layDeteccion, "Área mín. azul", spinAreaMinAzul);
+    layDeteccion->setVerticalSpacing(10);
     layDeteccion->setRowStretch(layDeteccion->rowCount(), 1);
     pestanas->addTab(pagDeteccion, "Detección");
 
@@ -230,9 +235,11 @@ void MainWindow::inicializarUI() {
     agregarParametro(layPlaca, "Reducción borde", spinReduccionRadio);
     agregarParametro(layPlaca, "Ancho proceso", spinResolucion);
     agregarParametro(layPlaca, "Fondo (px)", spinFondo);
+    layPlaca->setVerticalSpacing(10);
     layPlaca->setRowStretch(layPlaca->rowCount(), 1);
     pestanas->addTab(pagPlaca, "Placa (avanzado)");
 
+    pestanas->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     layoutDerecho->addWidget(pestanas);
 
     QPushButton *btnRestaurar = new QPushButton("Restaurar valores", this);
@@ -241,7 +248,14 @@ void MainWindow::inicializarUI() {
 
     layoutDerecho->addStretch(); // Empuja todos los controles hacia arriba para que no queden flotando
 
-    layoutPrincipal->addLayout(layoutDerecho, 1); // Otorga 1/4 del espacio a los controles
+    QScrollArea *scrollDerecho = new QScrollArea(this);
+    scrollDerecho->setWidget(panelDerecho);
+    scrollDerecho->setWidgetResizable(true);
+    scrollDerecho->setFrameShape(QFrame::NoFrame);
+    scrollDerecho->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scrollDerecho->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    scrollDerecho->setMinimumWidth(panelDerecho->sizeHint().width() + scrollDerecho->verticalScrollBar()->sizeHint().width());
+    layoutPrincipal->addWidget(scrollDerecho, 1);
 
     connect(btnCargar, &QPushButton::clicked, this, &MainWindow::cargarImagen);
     connect(btnGuardarConfig, &QPushButton::clicked, this, &MainWindow::guardarConfiguracion);
