@@ -81,6 +81,7 @@ private:
     QCheckBox *chkDividirLinea;
     QCheckBox *chkMostrarPuntos;
     QCheckBox *chkRecortarPlaca;
+    QCheckBox *chkVerdesPalidas;
 
     // Datos de OpenCV
     cv::Mat imagenOriginal;

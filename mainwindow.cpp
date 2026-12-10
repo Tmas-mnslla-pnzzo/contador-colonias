@@ -202,10 +202,10 @@ void MainWindow::inicializarUI() {
     spinFraccionAzul = crearSpinBox(0, 100, 30);
     spinAreaMin = crearSpinBox(0, 500, 2);
     spinAreaMax = crearSpinBox(1, 5000, 800);
-    spinTonoVerdeMin = crearSpinBox(0, 180, 70);
+    spinTonoVerdeMin = crearSpinBox(0, 180, 45);
     spinTonoVerdeMax = crearSpinBox(0, 180, 100);
-    spinSatVerde = crearSpinBox(0, 255, 50);
-    spinFraccionVerde = crearSpinBox(0, 100, 30);
+    spinSatVerde = crearSpinBox(0, 255, 25);
+    spinFraccionVerde = crearSpinBox(0, 100, 10);
 
     layoutDerecho->addWidget(new QLabel("<b>Parámetros:</b>", this));
 
@@ -238,6 +238,9 @@ void MainWindow::inicializarUI() {
     agregarParametro(layVerdes, "Tono máximo", spinTonoVerdeMax);
     agregarParametro(layVerdes, "Saturación verde", spinSatVerde);
     agregarParametro(layVerdes, "% verde", spinFraccionVerde);
+    chkVerdesPalidas = new QCheckBox("Detectar verdes pálidas (placas cargadas)", this);
+    layVerdes->addWidget(chkVerdesPalidas, layVerdes->rowCount(), 0, 1, 3);
+    connect(chkVerdesPalidas, &QCheckBox::toggled, this, &MainWindow::procesarImagen);
     layVerdes->setVerticalSpacing(10);
     layVerdes->setRowStretch(layVerdes->rowCount(), 1);
     pestanas->addTab(pagVerdes, "Verdes");
@@ -454,25 +457,31 @@ void MainWindow::procesarImagen() {
         c[1].convertTo(a, CV_32F);
         cf[1].convertTo(af, CV_32F);
 
-        cv::Mat oscuro = (Lf - L) > spinUmbralOscuro->value();
-        oscuro &= mascara_placa(roi);
-        cv::morphologyEx(oscuro, oscuro, cv::MORPH_OPEN, cv::Mat::ones(2, 2, CV_8U));
-        oscuro.copyTo(mascara_colonias(roi));
-
-        cv::Mat(a - af).copyTo(deltaMagenta(roi));
-
         cv::Mat hsv;
         cv::cvtColor(zona, hsv, cv::COLOR_BGR2HSV);
         cv::Mat azul;
         cv::inRange(hsv, cv::Scalar(90, spinSatAzul->value(), 0), cv::Scalar(125, 255, 255), azul);
         azul.copyTo(mascaraAzul(roi));
 
+        cv::Mat oscuro = (Lf - L) > spinUmbralOscuro->value();
+
         if (contarVerdes) {
             cv::Mat verde;
             cv::inRange(hsv, cv::Scalar(spinTonoVerdeMin->value(), spinSatVerde->value(), 0),
                         cv::Scalar(spinTonoVerdeMax->value(), 255, 255), verde);
             verde.copyTo(mascaraVerde(roi));
+            if (chkVerdesPalidas->isChecked()) {
+                cv::Mat palidas;
+                cv::morphologyEx(verde, palidas, cv::MORPH_OPEN, cv::Mat::ones(3, 3, CV_8U));
+                oscuro |= palidas;
+            }
         }
+
+        oscuro &= mascara_placa(roi);
+        cv::morphologyEx(oscuro, oscuro, cv::MORPH_OPEN, cv::Mat::ones(2, 2, CV_8U));
+        oscuro.copyTo(mascara_colonias(roi));
+
+        cv::Mat(a - af).copyTo(deltaMagenta(roi));
     }
 
     std::vector<std::vector<cv::Point>> contornos;
@@ -667,6 +676,7 @@ void MainWindow::agregarParametro(QGridLayout *layout, const QString &nombre, QS
 
 void MainWindow::restaurarValores() {
     pausarProceso = true;
+    chkVerdesPalidas->setChecked(false);
     for (QSpinBox *spin : findChildren<QSpinBox *>()) {
         if (spin->property("defecto").isValid()) {
             spin->setValue(spin->property("defecto").toInt());
@@ -1067,6 +1077,7 @@ void MainWindow::guardarConfiguracion() {
     settings.setValue("tonoVerdeMax", spinTonoVerdeMax->value());
     settings.setValue("satVerde", spinSatVerde->value());
     settings.setValue("fraccionVerde", spinFraccionVerde->value());
+    settings.setValue("verdesPalidas", chkVerdesPalidas->isChecked());
 
     QMessageBox::information(this, "Éxito", "Configuración guardada por defecto.");
 }
@@ -1093,10 +1104,11 @@ void MainWindow::cargarConfiguracion() {
 
     spinAreaMin->setValue(settings.value("areaMin", 2).toInt());
     spinAreaMax->setValue(settings.value("areaMax", 800).toInt());
-    spinTonoVerdeMin->setValue(settings.value("tonoVerdeMin", 70).toInt());
+    spinTonoVerdeMin->setValue(settings.value("tonoVerdeMin", 45).toInt());
     spinTonoVerdeMax->setValue(settings.value("tonoVerdeMax", 100).toInt());
-    spinSatVerde->setValue(settings.value("satVerde", 50).toInt());
-    spinFraccionVerde->setValue(settings.value("fraccionVerde", 30).toInt());
+    spinSatVerde->setValue(settings.value("satVerde", 25).toInt());
+    spinFraccionVerde->setValue(settings.value("fraccionVerde", 10).toInt());
+    chkVerdesPalidas->setChecked(settings.value("verdesPalidas", false).toBool());
 }
 
 QImage MainWindow::componerImagenGuardado() {
