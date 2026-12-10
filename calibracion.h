@@ -11,7 +11,7 @@ class QPushButton;
 class QScrollArea;
 class QDialogButtonBox;
 
-enum TipoMarca { MarcaVioleta, MarcaAzul, MarcaFondo };
+enum TipoMarca { MarcaVioleta, MarcaAzul, MarcaVerde, MarcaFondo };
 
 struct Marca {
     TipoMarca tipo;
@@ -47,7 +47,7 @@ class DialogoCalibracion : public QDialog {
     Q_OBJECT
 
 public:
-    DialogoCalibracion(const QImage &imagen, QWidget *parent = nullptr);
+    DialogoCalibracion(const QImage &imagen, bool conVerdes, QWidget *parent = nullptr);
     const QVector<Marca> &marcas() const { return lienzo->marcas(); }
 
 private:
@@ -57,9 +57,11 @@ private:
     QScrollArea *scroll;
     QPushButton *btnVioleta;
     QPushButton *btnAzul;
+    QPushButton *btnVerde;
     QPushButton *btnFondo;
     QLabel *lblEstado;
     QDialogButtonBox *botones;
+    bool conVerdes;
 };
 
 #endif // CALIBRACION_H

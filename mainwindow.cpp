@@ -106,6 +106,7 @@ void MainWindow::inicializarUI() {
     lblInfoResolucionNueva = new QLabel("Resolución actual: -", this);
     lblColoniasA = new QLabel("Colonias violetas: -", this);
     lblColoniasB = new QLabel("Colonias azules: -", this);
+    lblColoniasC = new QLabel("Colonias verdes: -", this);
     lblInfoNombre->setWordWrap(true);
 
     comboBacterias = new QComboBox(this);
@@ -150,6 +151,7 @@ void MainWindow::inicializarUI() {
     layoutDerecho->addWidget(lblInfoResolucionNueva);
     layoutDerecho->addWidget(lblColoniasA);
     layoutDerecho->addWidget(lblColoniasB);
+    layoutDerecho->addWidget(lblColoniasC);
     layoutDerecho->addSpacing(15);
 
     QGridLayout *layoutChecks = new QGridLayout();
@@ -200,10 +202,14 @@ void MainWindow::inicializarUI() {
     spinFraccionAzul = crearSpinBox(0, 100, 30);
     spinAreaMin = crearSpinBox(0, 500, 2);
     spinAreaMax = crearSpinBox(1, 5000, 800);
+    spinTonoVerdeMin = crearSpinBox(0, 180, 70);
+    spinTonoVerdeMax = crearSpinBox(0, 180, 100);
+    spinSatVerde = crearSpinBox(0, 255, 50);
+    spinFraccionVerde = crearSpinBox(0, 100, 30);
 
     layoutDerecho->addWidget(new QLabel("<b>Parámetros:</b>", this));
 
-    QTabWidget *pestanas = new QTabWidget(this);
+    pestanas = new QTabWidget(this);
 
     QWidget *pagDivision = new QWidget(this);
     QGridLayout *layDivision = new QGridLayout(pagDivision);
@@ -225,6 +231,16 @@ void MainWindow::inicializarUI() {
     layDeteccion->setVerticalSpacing(10);
     layDeteccion->setRowStretch(layDeteccion->rowCount(), 1);
     pestanas->addTab(pagDeteccion, "Detección");
+
+    pagVerdes = new QWidget(this);
+    QGridLayout *layVerdes = new QGridLayout(pagVerdes);
+    agregarParametro(layVerdes, "Tono mínimo", spinTonoVerdeMin);
+    agregarParametro(layVerdes, "Tono máximo", spinTonoVerdeMax);
+    agregarParametro(layVerdes, "Saturación verde", spinSatVerde);
+    agregarParametro(layVerdes, "% verde", spinFraccionVerde);
+    layVerdes->setVerticalSpacing(10);
+    layVerdes->setRowStretch(layVerdes->rowCount(), 1);
+    pestanas->addTab(pagVerdes, "Verdes");
 
     QWidget *pagPlaca = new QWidget(this);
     QGridLayout *layPlaca = new QGridLayout(pagPlaca);
@@ -268,6 +284,19 @@ void MainWindow::inicializarUI() {
     connect(chkDividirLinea, &QCheckBox::toggled, this, &MainWindow::procesarImagen);
     connect(chkMostrarPuntos, &QCheckBox::toggled, this, &MainWindow::procesarImagen);
     connect(chkRecortarPlaca, &QCheckBox::toggled, this, &MainWindow::procesarImagen);
+    connect(comboBacterias, &QComboBox::currentIndexChanged, this, &MainWindow::actualizarModoVerde);
+    actualizarModoVerde();
+}
+
+bool MainWindow::modoVerde() const {
+    return comboBacterias->currentText() == "Coliformes totales";
+}
+
+void MainWindow::actualizarModoVerde() {
+    bool activo = modoVerde();
+    pestanas->setTabVisible(pestanas->indexOf(pagVerdes), activo);
+    lblColoniasC->setVisible(activo);
+    procesarImagen();
 }
 
 QSpinBox* MainWindow::crearSpinBox(int min, int max, int valorInicial) {
@@ -403,6 +432,8 @@ void MainWindow::procesarImagen() {
     cv::Mat mascara_colonias = cv::Mat::zeros(imgRedimensionada.size(), CV_8UC1);
     cv::Mat deltaMagenta = cv::Mat::zeros(imgRedimensionada.size(), CV_32FC1);
     cv::Mat mascaraAzul = cv::Mat::zeros(imgRedimensionada.size(), CV_8UC1);
+    cv::Mat mascaraVerde = cv::Mat::zeros(imgRedimensionada.size(), CV_8UC1);
+    bool contarVerdes = modoVerde();
 
     if (roi.width > 0 && roi.height > 0) {
         cv::Mat zona = imgRedimensionada(roi);
@@ -435,6 +466,13 @@ void MainWindow::procesarImagen() {
         cv::Mat azul;
         cv::inRange(hsv, cv::Scalar(90, spinSatAzul->value(), 0), cv::Scalar(125, 255, 255), azul);
         azul.copyTo(mascaraAzul(roi));
+
+        if (contarVerdes) {
+            cv::Mat verde;
+            cv::inRange(hsv, cv::Scalar(spinTonoVerdeMin->value(), spinSatVerde->value(), 0),
+                        cv::Scalar(spinTonoVerdeMax->value(), 255, 255), verde);
+            verde.copyTo(mascaraVerde(roi));
+        }
     }
 
     std::vector<std::vector<cv::Point>> contornos;
@@ -444,9 +482,10 @@ void MainWindow::procesarImagen() {
         cv::line(mascaraDiagnostico, cv::Point(x1, y1), cv::Point(x2, y2), cv::Scalar(50, 50, 50), 1);
     }
 
-    int violetasA = 0, violetasB = 0, azulesA = 0, azulesB = 0, ignoradas = 0;
+    int violetasA = 0, violetasB = 0, azulesA = 0, azulesB = 0, verdesA = 0, verdesB = 0, ignoradas = 0;
     int zonaMuertaPx = spinZonaMuerta->value();
     double fraccionAzulMin = spinFraccionAzul->value() / 100.0;
+    double fraccionVerdeMin = spinFraccionVerde->value() / 100.0;
 
     for (size_t i = 0; i < contornos.size(); i++) {
         int xMin = INT_MAX, yMin = INT_MAX, xMax = INT_MIN, yMax = INT_MIN;
@@ -472,10 +511,11 @@ void MainWindow::procesarImagen() {
         double fraccionAzul = cv::mean(mascaraAzul(caja), mancha)[0] / 255.0;
         double magenta = cv::mean(deltaMagenta(caja), mancha)[0];
 
-        bool esAzul = fraccionAzul >= fraccionAzulMin && area >= spinAreaMinAzul->value();
-        bool esVioleta = !esAzul && magenta > spinUmbralMagenta->value();
+        bool esVerde = contarVerdes && cv::mean(mascaraVerde(caja), mancha)[0] / 255.0 >= fraccionVerdeMin;
+        bool esAzul = !esVerde && fraccionAzul >= fraccionAzulMin && area >= spinAreaMinAzul->value();
+        bool esVioleta = !esVerde && !esAzul && magenta > spinUmbralMagenta->value();
 
-        if (!esAzul && !esVioleta) {
+        if (!esVerde && !esAzul && !esVioleta) {
             if (chkMostrarDiagnostico->isChecked()) {
                 cv::drawContours(mascaraDiagnostico, contornos, i, cv::Scalar(90, 60, 30), cv::FILLED);
             }
@@ -513,19 +553,23 @@ void MainWindow::procesarImagen() {
             ladoA = val_lado > 0;
         }
 
-        if (esAzul) {
+        if (esVerde) {
+            ladoA ? verdesA++ : verdesB++;
+        } else if (esAzul) {
             ladoA ? azulesA++ : azulesB++;
         } else {
             ladoA ? violetasA++ : violetasB++;
         }
 
         if (chkMostrarDiagnostico->isChecked()) {
-            cv::Scalar color = esAzul ? cv::Scalar(0, 140, 255) : cv::Scalar(220, 0, 220);
+            cv::Scalar color = esVerde ? cv::Scalar(0, 200, 0) : esAzul ? cv::Scalar(0, 140, 255) : cv::Scalar(220, 0, 220);
             cv::drawContours(mascaraDiagnostico, contornos, i, color, cv::FILLED);
         }
 
         if (chkMostrarResultado->isChecked() && chkMostrarPuntos->isChecked()) {
-            if (esAzul) {
+            if (esVerde) {
+                cv::circle(imgResultado, cv::Point(cX, cY), 7, cv::Scalar(255, 0, 255), 2);
+            } else if (esAzul) {
                 cv::circle(imgResultado, cv::Point(cX, cY), 9, cv::Scalar(255, 255, 0), 2);
             } else {
                 cv::circle(imgResultado, cv::Point(cX, cY), 4, cv::Scalar(0, 255, 0), 1);
@@ -535,16 +579,19 @@ void MainWindow::procesarImagen() {
 
     int violetas = violetasA + violetasB;
     int azules = azulesA + azulesB;
-    totalColoniasContadas = violetas + azules;
+    int verdes = verdesA + verdesB;
+    totalColoniasContadas = violetas + azules + verdes;
 
-    qDebug() << "[RESULTADOS] Violetas:" << violetas << "| Azules:" << azules << "| Ignoradas:" << ignoradas;
+    qDebug() << "[RESULTADOS] Violetas:" << violetas << "| Azules:" << azules << "| Verdes:" << verdes << "| Ignoradas:" << ignoradas;
 
     if (chkDividirLinea->isChecked()) {
         lblColoniasA->setText(QString("Colonias violetas: %1 (A: %2 | B: %3)").arg(violetas).arg(violetasA).arg(violetasB));
         lblColoniasB->setText(QString("Colonias azules: %1 (A: %2 | B: %3)").arg(azules).arg(azulesA).arg(azulesB));
+        lblColoniasC->setText(QString("Colonias verdes: %1 (A: %2 | B: %3)").arg(verdes).arg(verdesA).arg(verdesB));
     } else {
         lblColoniasA->setText("Colonias violetas: " + QString::number(violetas));
         lblColoniasB->setText("Colonias azules: " + QString::number(azules));
+        lblColoniasC->setText("Colonias verdes: " + QString::number(verdes));
     }
 
     imgProcesada = imgRedimensionada;
@@ -726,7 +773,7 @@ void MainWindow::abrirAutocalibracion() {
                    cv::Scalar(0, 255, 0), 1, cv::LINE_AA);
     }
 
-    DialogoCalibracion dialogo(matToQImage(recorte), this);
+    DialogoCalibracion dialogo(matToQImage(recorte), modoVerde(), this);
     if (dialogo.exec() != QDialog::Accepted) return;
 
     QVector<Marca> marcas = dialogo.marcas();
@@ -827,18 +874,20 @@ void MainWindow::calibrar(const QVector<Marca> &marcas) {
         return r;
     };
 
-    std::vector<Region> violetas, azules;
+    std::vector<Region> violetas, azules, verdes;
     for (int i = 0; i < marcas.size(); i++) {
         if (descartada[i]) continue;
         if (marcas[i].tipo == MarcaVioleta) violetas.push_back(regionDe(picos[i]));
         else if (marcas[i].tipo == MarcaAzul) azules.push_back(regionDe(picos[i]));
+        else if (marcas[i].tipo == MarcaVerde) verdes.push_back(regionDe(picos[i]));
     }
 
     bool calibrarVioletas = std::any_of(marcas.begin(), marcas.end(), [](const Marca &m) { return m.tipo == MarcaVioleta; });
     bool calibrarAzules = std::any_of(marcas.begin(), marcas.end(), [](const Marca &m) { return m.tipo == MarcaAzul; });
-    if ((calibrarVioletas && violetas.size() < 2) || (calibrarAzules && azules.size() < 2)) {
+    bool calibrarVerdes = std::any_of(marcas.begin(), marcas.end(), [](const Marca &m) { return m.tipo == MarcaVerde; });
+    if ((calibrarVioletas && violetas.size() < 2) || (calibrarAzules && azules.size() < 2) || (calibrarVerdes && verdes.size() < 2)) {
         QMessageBox::warning(this, "Autocalibración",
-                             "Quedaron muy pocas marcas válidas de colonias violetas o azules. "
+                             "Quedaron muy pocas marcas válidas de colonias de algún color. "
                              "No se cambió ningún valor. Volver a marcar sobre colonias bien visibles.");
         return;
     }
@@ -879,8 +928,40 @@ void MainWindow::calibrar(const QVector<Marca> &marcas) {
         areaMinAzul = std::max(1, int(minAreaAzul * 0.3));
     }
 
+    int tonoVerdeMin = spinTonoVerdeMin->value();
+    int tonoVerdeMax = spinTonoVerdeMax->value();
+    int satVerde = spinSatVerde->value();
+    int fraccionVerde = spinFraccionVerde->value();
+    if (calibrarVerdes) {
+        double minSaturacionVerde = 255;
+        std::vector<int> tonosColonia;
+        for (const Region &r : verdes) {
+            std::vector<int> s = r.saturaciones;
+            std::nth_element(s.begin(), s.begin() + s.size() / 2, s.end());
+            minSaturacionVerde = std::min(minSaturacionVerde, double(s[s.size() / 2]));
+            std::vector<int> t = r.tonos;
+            std::sort(t.begin(), t.end());
+            tonosColonia.push_back(t[t.size() / 10]);
+            tonosColonia.push_back(t[t.size() * 9 / 10]);
+        }
+        satVerde = std::clamp(int(minSaturacionVerde * 0.6), 0, 255);
+        tonoVerdeMin = std::clamp(*std::min_element(tonosColonia.begin(), tonosColonia.end()) - 5, 0, 180);
+        tonoVerdeMax = std::clamp(*std::max_element(tonosColonia.begin(), tonosColonia.end()) + 5, 0, 180);
+
+        auto fraccionVerdeDe = [&](const Region &r) {
+            int n = 0;
+            for (size_t i = 0; i < r.tonos.size(); i++) {
+                if (r.tonos[i] >= tonoVerdeMin && r.tonos[i] <= tonoVerdeMax && r.saturaciones[i] >= satVerde) n++;
+            }
+            return double(n) / r.tonos.size();
+        };
+        double minFraccionVerde = 1;
+        for (const Region &r : verdes) minFraccionVerde = std::min(minFraccionVerde, fraccionVerdeDe(r));
+        fraccionVerde = std::clamp(cvRound(minFraccionVerde * 50), 5, 95);
+    }
+
     int minArea = INT_MAX, maxArea = 0;
-    for (const auto *grupo : {&violetas, &azules}) {
+    for (const auto *grupo : {&violetas, &azules, &verdes}) {
         for (const Region &r : *grupo) {
             minArea = std::min(minArea, r.area);
             maxArea = std::max(maxArea, r.area);
@@ -895,6 +976,10 @@ void MainWindow::calibrar(const QVector<Marca> &marcas) {
     spinSatAzul->setValue(satAzul);
     spinFraccionAzul->setValue(fraccionAzul);
     spinAreaMinAzul->setValue(areaMinAzul);
+    spinTonoVerdeMin->setValue(tonoVerdeMin);
+    spinTonoVerdeMax->setValue(tonoVerdeMax);
+    spinSatVerde->setValue(satVerde);
+    spinFraccionVerde->setValue(fraccionVerde);
     spinAreaMin->setValue(areaMin);
     spinAreaMax->setValue(areaMax);
     pausarProceso = false;
@@ -906,6 +991,10 @@ void MainWindow::calibrar(const QVector<Marca> &marcas) {
                               "Para conservarlos al reabrir el programa, usar <i>Guardar config.</i>")
                           .arg(umbralOscuro).arg(umbralMagenta).arg(satAzul).arg(fraccionAzul)
                           .arg(areaMinAzul).arg(areaMin).arg(areaMax);
+    if (calibrarVerdes) {
+        resumen += QString("<br><br>Verdes: tono %1 a %2, saturación %3, % verde %4")
+                       .arg(tonoVerdeMin).arg(tonoVerdeMax).arg(satVerde).arg(fraccionVerde);
+    }
     if (!calibrarVioletas) {
         resumen += "<br><br>No se marcaron violetas: el umbral violeta quedó como estaba.";
     }
@@ -974,6 +1063,10 @@ void MainWindow::guardarConfiguracion() {
 
     settings.setValue("areaMin", spinAreaMin->value());
     settings.setValue("areaMax", spinAreaMax->value());
+    settings.setValue("tonoVerdeMin", spinTonoVerdeMin->value());
+    settings.setValue("tonoVerdeMax", spinTonoVerdeMax->value());
+    settings.setValue("satVerde", spinSatVerde->value());
+    settings.setValue("fraccionVerde", spinFraccionVerde->value());
 
     QMessageBox::information(this, "Éxito", "Configuración guardada por defecto.");
 }
@@ -1000,6 +1093,10 @@ void MainWindow::cargarConfiguracion() {
 
     spinAreaMin->setValue(settings.value("areaMin", 2).toInt());
     spinAreaMax->setValue(settings.value("areaMax", 800).toInt());
+    spinTonoVerdeMin->setValue(settings.value("tonoVerdeMin", 70).toInt());
+    spinTonoVerdeMax->setValue(settings.value("tonoVerdeMax", 100).toInt());
+    spinSatVerde->setValue(settings.value("satVerde", 50).toInt());
+    spinFraccionVerde->setValue(settings.value("fraccionVerde", 30).toInt());
 }
 
 QImage MainWindow::componerImagenGuardado() {
@@ -1016,6 +1113,7 @@ QImage MainWindow::componerImagenGuardado() {
     datos << lblInfoNombre->text().replace("Nombre:", "Imagen:");
     datos << lblColoniasA->text();
     datos << lblColoniasB->text();
+    if (modoVerde()) datos << lblColoniasC->text();
     datos << QString("Total de colonias: %1").arg(totalColoniasContadas);
 
     QFont fuente = font();

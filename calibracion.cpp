@@ -15,6 +15,7 @@ static QColor colorMarca(TipoMarca tipo) {
     switch (tipo) {
     case MarcaVioleta: return QColor(230, 0, 230);
     case MarcaAzul: return QColor(0, 200, 255);
+    case MarcaVerde: return QColor(0, 230, 60);
     default: return QColor(255, 210, 0);
     }
 }
@@ -94,7 +95,8 @@ void LienzoCalibracion::mousePressEvent(QMouseEvent *event) {
     emit marcasCambiadas();
 }
 
-DialogoCalibracion::DialogoCalibracion(const QImage &imagen, QWidget *parent) : QDialog(parent) {
+DialogoCalibracion::DialogoCalibracion(const QImage &imagen, bool conVerdes, QWidget *parent)
+    : QDialog(parent), conVerdes(conVerdes) {
     setWindowTitle("Autocalibración");
     setWindowFlags(Qt::Window | Qt::WindowTitleHint | Qt::WindowMinMaxButtonsHint | Qt::WindowCloseButtonHint);
     setSizeGripEnabled(true);
@@ -104,23 +106,31 @@ DialogoCalibracion::DialogoCalibracion(const QImage &imagen, QWidget *parent) : 
 
     QLabel *lblAyuda = new QLabel(
         "<b>Marcar como mínimo 3 de fondo limpio y 3 de cada color que se quiera calibrar</b> "
-        "(solo violetas, solo azules o ambos).<br>"
+        "(cualquier combinación de colores).<br>"
         "Elegir el tipo con los botones y hacer clic sobre la imagen. Clic derecho sobre una marca la borra.<br>"
         "Conviene incluir las colonias más chicas y claras, no solo las más visibles.", this);
     lblAyuda->setWordWrap(true);
     layout->addWidget(lblAyuda);
 
+    TipoMarca tipoInicial = MarcaVioleta;
     QHBoxLayout *barra = new QHBoxLayout();
     btnVioleta = new QPushButton(this);
     btnAzul = new QPushButton(this);
+    btnVerde = new QPushButton(this);
     btnFondo = new QPushButton(this);
     QButtonGroup *grupo = new QButtonGroup(this);
-    for (QPushButton *b : {btnVioleta, btnAzul, btnFondo}) {
+    for (QPushButton *b : {btnVioleta, btnAzul, btnVerde, btnFondo}) {
         b->setCheckable(true);
         grupo->addButton(b);
         barra->addWidget(b);
     }
-    btnVioleta->setChecked(true);
+    btnVerde->setVisible(conVerdes);
+    if (conVerdes) {
+        btnVerde->setChecked(true);
+        tipoInicial = MarcaVerde;
+    } else {
+        btnVioleta->setChecked(true);
+    }
 
     barra->addStretch();
     QPushButton *btnAchicar = new QPushButton("Zoom −", this);
@@ -132,6 +142,7 @@ DialogoCalibracion::DialogoCalibracion(const QImage &imagen, QWidget *parent) : 
     layout->addLayout(barra);
 
     lienzo = new LienzoCalibracion(imagen, this);
+    lienzo->setTipo(tipoInicial);
     scroll = new QScrollArea(this);
     scroll->setWidget(lienzo);
     scroll->setAlignment(Qt::AlignCenter);
@@ -147,6 +158,7 @@ DialogoCalibracion::DialogoCalibracion(const QImage &imagen, QWidget *parent) : 
 
     connect(btnVioleta, &QPushButton::clicked, this, [this]() { lienzo->setTipo(MarcaVioleta); });
     connect(btnAzul, &QPushButton::clicked, this, [this]() { lienzo->setTipo(MarcaAzul); });
+    connect(btnVerde, &QPushButton::clicked, this, [this]() { lienzo->setTipo(MarcaVerde); });
     connect(btnFondo, &QPushButton::clicked, this, [this]() { lienzo->setTipo(MarcaFondo); });
 
     auto cambiarZoom = [this](double factor) {
@@ -172,30 +184,38 @@ DialogoCalibracion::DialogoCalibracion(const QImage &imagen, QWidget *parent) : 
 }
 
 void DialogoCalibracion::actualizarEstado() {
-    int violetas = 0, azules = 0, fondo = 0;
+    int violetas = 0, azules = 0, verdes = 0, fondo = 0;
     for (const Marca &m : lienzo->marcas()) {
         if (m.tipo == MarcaVioleta) violetas++;
         else if (m.tipo == MarcaAzul) azules++;
+        else if (m.tipo == MarcaVerde) verdes++;
         else fondo++;
     }
 
     btnVioleta->setText(QString("● Violetas (%1)").arg(violetas));
     btnAzul->setText(QString("● Azules (%1)").arg(azules));
+    btnVerde->setText(QString("● Verdes (%1)").arg(verdes));
     btnFondo->setText(QString("✕ Fondo (%1)").arg(fondo));
 
     bool violetasOk = violetas == 0 || violetas >= 3;
     bool azulesOk = azules == 0 || azules >= 3;
-    bool listo = fondo >= 3 && violetas + azules > 0 && violetasOk && azulesOk;
+    bool verdesOk = verdes == 0 || verdes >= 3;
+    bool listo = fondo >= 3 && violetas + azules + verdes > 0 && violetasOk && azulesOk && verdesOk;
     botones->buttons().first()->setEnabled(listo);
 
     if (listo) {
-        QString colores = violetas > 0 && azules > 0 ? "violetas y azules" : violetas > 0 ? "solo violetas" : "solo azules";
+        QStringList lista;
+        if (violetas > 0) lista << "violetas";
+        if (azules > 0) lista << "azules";
+        if (verdes > 0) lista << "verdes";
+        QString colores = lista.join(", ");
         lblEstado->setText(QString("Listo para aplicar (%1). Se pueden seguir agregando marcas para afinar.").arg(colores));
     } else {
         QStringList faltan;
-        if (violetas + azules == 0) faltan << "3 colonias violetas y/o 3 azules";
+        if (violetas + azules + verdes == 0) faltan << (conVerdes ? "3 colonias de algún color" : "3 colonias violetas y/o 3 azules");
         if (!violetasOk) faltan << QString("%1 violetas").arg(3 - violetas);
         if (!azulesOk) faltan << QString("%1 azules").arg(3 - azules);
+        if (!verdesOk) faltan << QString("%1 verdes").arg(3 - verdes);
         if (fondo < 3) faltan << QString("%1 de fondo").arg(3 - fondo);
         lblEstado->setText("Faltan: " + faltan.join(", ") + ".");
     }

@@ -1,6 +1,7 @@
 #ifndef MAINWINDOW_H
 #define MAINWINDOW_H
 
+#include <QTabWidget>
 #include <QMainWindow>
 #include <QLabel>
 #include <QSpinBox>
@@ -50,6 +51,9 @@ private:
     QLabel *lblInfoResolucionNueva;
     QLabel *lblColoniasA;
     QLabel *lblColoniasB;
+    QLabel *lblColoniasC;
+    QTabWidget *pestanas;
+    QWidget *pagVerdes;
     QPushButton *btnGuardarConfig;
     QPushButton *btnGuardarImagen;
     QComboBox *comboBacterias;
@@ -67,6 +71,8 @@ private:
     QSpinBox *spinUmbralMagenta, *spinSatAzul;
     QSpinBox *spinAreaMinAzul, *spinFraccionAzul;
     QSpinBox *spinAreaMin, *spinAreaMax;
+    QSpinBox *spinTonoVerdeMin, *spinTonoVerdeMax;
+    QSpinBox *spinSatVerde, *spinFraccionVerde;
 
     QCheckBox *chkMostrarOriginal;
     QCheckBox *chkMostrarDiagnostico;
@@ -96,6 +102,8 @@ private:
     void mostrarDesactivada(QLabel *destino, const QString &nombre, const QSize &tamImagen);
     void acomodarCapas();
     void calibrar(const QVector<Marca> &marcas);
+    bool modoVerde() const;
+    void actualizarModoVerde();
 };
 
 #endif // MAINWINDOW_H
